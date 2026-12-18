@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Учебный трекер</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 40px 16px;
+      font: 16px/1.5 system-ui, -apple-system, sans-serif;
+      color: #18332b; background: #eef5f1;
+    }
+    main { max-width: 760px; margin: auto; }
+    h1 { margin: 0 0 6px; font-size: clamp(28px, 5vw, 38px); }
+    h2 { margin: 0 0 16px; font-size: 20px; }
+    p { margin: 0; }
+    .muted { color: #61766d; }
+    .card {
+      background: white; border: 1px solid #dce8e1;
+      border-radius: 20px; padding: 22px; margin-top: 20px;
+      box-shadow: 0 5px 24px #18332b08;
+    }
+    .stats {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 12px; margin-bottom: 20px;
+    }
+    .stat { background: #f0f7f3; border-radius: 14px; padding: 14px; }
+    .stat span { display: block; font-size: 13px; color: #61766d; }
+    .stat strong { display: block; font-size: clamp(20px, 4vw, 28px); }
+    progress {
+      display: block; width: 100%; height: 12px; border: 0;
+      border-radius: 20px; overflow: hidden; background: #e2eee7;
+      accent-color: #147b56;
+    }
+    progress::-webkit-progress-bar { background: #e2eee7; }
+    progress::-webkit-progress-value { background: #147b56; }
+    progress::-moz-progress-bar { background: #147b56; }
+    .progress-label { margin-top: 8px; font-size: 14px; }
+    form { display: grid; grid-template-columns: 1fr 130px auto; gap: 10px; align-items: start; }
+    label { display: block; font-size: 14px; font-weight: 600; }
+    input, button { font: inherit; }
+    input:not([type="checkbox"]) {
+      display: block; width: 100%; margin-top: 5px; padding: 11px;
+      border: 1px solid #cddbd3; border-radius: 10px; background: #fff;
+      color: inherit;
+    }
+    button {
+      border: 0; border-radius: 10px; padding: 11px 16px;
+      font-weight: 600; cursor: pointer;
+    }
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid #50a98b; outline-offset: 3px;
+    }
+    .field-error {
+      display: block; margin-top: 6px; font-size: 12px;
+      line-height: 1.4; font-weight: 500; color: #a93131;
+      overflow-wrap: anywhere;
+    }
+    .field-error[hidden] { display: none; }
+    input:not([type="checkbox"])[aria-invalid="true"] {
+      border-color: #a93131; background: #fffafa;
+    }
+    .add { color: white; background: #147b56; margin-top: 26px; }
+    .add:hover { background: #106344; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .filter { background: #eef5f1; color: #34594b; padding: 8px 12px; }
+    .filter[aria-pressed="true"] { background: #147b56; color: white; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    .task {
+      display: flex; align-items: center; gap: 12px;
+      border-bottom: 1px solid #e7eee9; padding: 15px 0;
+    }
+    .task:last-child { border-bottom: 0; }
+    .task input { width: 21px; height: 21px; flex-shrink: 0; accent-color: #147b56; cursor: pointer; }
+    .task-info { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+    .task-name { display: block; font-size: 16px; }
+    .task.done .task-name { text-decoration: line-through; color: #61766d; }
+    .status { display: block; font-size: 12px; color: #61766d; font-weight: 400; }
+    .hours { white-space: nowrap; font-weight: 600; }
+    .delete { background: #fff0f0; color: #a93131; padding: 8px 10px; font-size: 13px; }
+    .delete:hover { background: #ffe0e0; }
+    .empty { text-align: center; color: #61766d; padding: 24px 8px; }
+    .note { text-align: center; font-size: 13px; margin: 18px 0; }
+    @media (max-width: 540px) {
+      body { padding: 24px 12px; }
+      .card { padding: 16px; }
+      .stats { gap: 6px; }
+      .stat { padding: 9px; }
+      form { grid-template-columns: 1fr 110px; }
+      .add { grid-column: 1 / -1; margin-top: 0; }
+      .task { gap: 8px; }
+      .delete { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Учебный трекер</h1>
+      <p class="muted">Планируйте время и отмечайте свои успехи.</p>
+    </header>
+
+    <section class="card" aria-label="Статистика" aria-live="polite">
+      <div class="stats">
+        <div class="stat"><span>Всего часов</span><strong id="total">0</strong></div>
+        <div class="stat"><span>Готово часов</span><strong id="doneHours">0</strong></div>
+        <div class="stat"><span>Выполнение</span><strong id="percent">0%</strong></div>
+      </div>
+      <progress id="progress" max="100" value="0" aria-label="Процент выполненных часов"></progress>
+      <p id="summary" class="muted progress-label"></p>
+    </section>
+
+    <section class="card">
+      <h2>Новая задача</h2>
+      <form id="form" novalidate>
+        <label for="name">Название
+          <input id="name" placeholder="Например, лекция" maxlength="150"
+                 required aria-describedby="name-error" aria-invalid="false">
+          <span id="name-error" class="field-error" role="alert" hidden></span>
+        </label>
+        <label for="hours">Часы
+          <input id="hours" type="text" inputmode="decimal" placeholder="0,5–24"
+                 required aria-describedby="hours-error" aria-invalid="false">
+          <span id="hours-error" class="field-error" role="alert" hidden></span>
+        </label>
+        <button class="add" type="submit">+ Добавить</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Мои задачи</h2>
+      <div class="filters" role="group" aria-label="Фильтр задач">
+        <button class="filter" data-filter="all" aria-pressed="true">Все</button>
+        <button class="filter" data-filter="active" aria-pressed="false">Активные</button>
+        <button class="filter" data-filter="done" aria-pressed="false">Готовые</button>
+      </div>
+      <ul id="tasks"></ul>
+      <p id="empty" class="empty" hidden>Здесь пока нет задач.</p>
+    </section>
+
+    <p id="note" class="muted note">Задачи сохраняются в этом браузере.</p>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const key = 'study-tracker-v1';
+    const examples = [
+      { name: 'Чтение', hours: 2, done: true },
+      { name: 'Практика', hours: 4, done: false },
+      { name: 'Повторение', hours: 2, done: false }
+    ];
+
+    let tasks = examples;
+    let filter = 'all';
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(saved) && saved.every(t =>
+        t && typeof t.name === 'string' && Number.isFinite(t.hours) &&
+        t.hours > 0 && typeof t.done === 'boolean'
+      )) tasks = saved;
+    } catch {
+      $('note').textContent = 'Сохранение в браузере недоступно.';
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(key, JSON.stringify(tasks));
+      } catch {
+        $('note').textContent = 'Задачи не сохраняются после закрытия страницы.';
+      }
+    }
+
+    function format(n) {
+      return n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+    }
+
+    function render() {
+      const completed = tasks.filter(t => t.done);
+      const total = tasks.reduce((sum, t) => sum + t.hours, 0);
+      const doneHours = completed.reduce((sum, t) => sum + t.hours, 0);
+      const percent = total > 0 ? Math.round(doneHours / total * 100) : 0;
+
+      $('total').textContent = format(total) + ' ч';
+      $('doneHours').textContent = format(doneHours) + ' ч';
+      $('percent').textContent = percent + '%';
+      $('progress').value = percent;
+      $('summary').textContent =
+        'Готово задач: ' + completed.length + ' из ' + tasks.length +
+        ' · Осталось: ' + format(Math.max(0, total - doneHours)) + ' ч';
+
+      const list = $('tasks');
+      list.replaceChildren();
+
+      tasks.forEach((task, index) => {
+        if (filter === 'active' && task.done) return;
+        if (filter === 'done' && !task.done) return;
+
+        const li = document.createElement('li');
+        li.className = 'task' + (task.done ? ' done' : '');
+
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.id = 'task-' + index;
+        check.checked = task.done;
+        check.addEventListener('change', () => {
+          task.done = check.checked;
+          save();
+          render();
+          document.getElementById(check.id)?.focus();
+        });
+
+        const info = document.createElement('label');
+        info.className = 'task-info';
+        info.htmlFor = check.id;
+
+        const name = document.createElement('span');
+        name.className = 'task-name';
+        name.textContent = task.name;
+
+        const status = document.createElement('span');
+        status.className = 'status';
+        status.textContent = task.done ? 'Готово' : 'Активна';
+        info.append(name, status);
+
+        const hours = document.createElement('span');
+        hours.className = 'hours';
+        hours.textContent = format(task.hours) + ' ч';
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'delete';
+        del.textContent = 'Удалить';
+        del.setAttribute('aria-label', 'Удалить задачу: ' + task.name);
+        del.addEventListener('click', () => {
+          tasks.splice(index, 1);
+          save();
+          render();
+        });
+
+        li.append(check, info, hours, del);
+        list.append(li);
+      });
+
+      $('empty').hidden = list.children.length !== 0;
+      document.querySelectorAll('.filter').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+      });
+    }
+
+    // Показываем ошибку непосредственно под соответствующим полем.
+    function showError(id, message) {
+      const input = $(id);
+      const error = $(id + '-error');
+      input.setAttribute('aria-invalid', String(Boolean(message)));
+      error.textContent = message;
+      error.hidden = !message;
+    }
+
+    function validateName() {
+      const name = $('name').value.trim();
+      if (!name) return 'Введите название задачи.';
+      if (name.length > 150) return 'Не более 150 символов.';
+      return '';
+    }
+
+    // Принимаем десятичную точку и запятую, сохраняя исходный ввод.
+    function parseHours(value) {
+      const normalized = value.trim().replace(',', '.');
+      if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(normalized)) {
+        return NaN;
+      }
+      return Number(normalized);
+    }
+
+    function validateHours() {
+      const value = $('hours').value.trim();
+      if (!value) return 'Укажите часы.';
+      const hours = parseHours(value);
+      if (!Number.isFinite(hours)) return 'Введите число.';
+      if (hours < 0.5 || hours > 24) return 'От 0,5 до 24 часов.';
+      if (!Number.isInteger(hours * 2)) return 'Шаг — 0,5 часа.';
+      return '';
+    }
+
+    // После первой ошибки обновляем её прямо во время исправления.
+    $('name').addEventListener('input', () => {
+      if (!$('name-error').hidden) showError('name', validateName());
+    });
+    $('hours').addEventListener('input', () => {
+      if (!$('hours-error').hidden) showError('hours', validateHours());
+    });
+
+    $('form').addEventListener('submit', event => {
+      event.preventDefault();
+
+      const nameError = validateName();
+      const hoursError = validateHours();
+      showError('name', nameError);
+      showError('hours', hoursError);
+
+      // При ошибке не добавляем задачу и не сбрасываем ни одно поле.
+      if (nameError || hoursError) {
+        $(nameError ? 'name' : 'hours').focus();
+        return;
+      }
+
+      const name = $('name').value.trim();
+      const hours = parseHours($('hours').value);
+      tasks.push({ name, hours, done: false });
+      filter = 'active';
+      save();
+      event.target.reset();
+      render();
+      $('name').focus();
+    });
+
+    document.querySelectorAll('.filter').forEach(button => {
+      button.addEventListener('click', () => {
+        filter = button.dataset.filter;
+        render();
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>
